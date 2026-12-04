@@ -1,19 +1,22 @@
 package handlers
 
 import (
+	"encoding/json"
 	"log"
+	"os/exec"
 	"strings"
 
 	"github.com/go-git/go-git/v6"
 )
 
 type GitHandler struct {
-	path string
-	repo *git.Repository
+	path           string
+	repo           *git.Repository
+	trackedAuthors []string
 }
 
 // Create a new handler
-func NewGitHandler(path string) *GitHandler {
+func NewGitHandler(path string, trackedAuthors []string) *GitHandler {
 	g := new(GitHandler)
 	g.path = path
 	repo, err := git.PlainOpen(path)
@@ -22,7 +25,23 @@ func NewGitHandler(path string) *GitHandler {
 		log.Printf("Unable to open repo %s\n", err.Error())
 	}
 	g.repo = repo
+	g.trackedAuthors = trackedAuthors
 	return g
+}
+
+// Execute single gh command on some path
+func (g *GitHandler) execGHCommand(args []string, path string) string {
+	// GH Must exist since otherwise server crashes anyhow
+	binary, _ := exec.LookPath("gh")
+	args = append([]string{"gh"}, args...)
+	cmd := exec.Cmd{Path: binary, Args: args, Dir: path}
+	out, err := cmd.Output()
+	if err != nil {
+		log.Println("Error when executing gh on %s", path)
+		return ""
+	}
+	return string(out)
+
 }
 
 // Get currently switched "branch" (or ref)
@@ -57,5 +76,15 @@ func (g *GitHandler) Name() string {
 	// WARN: This explodes on ?= variants btw
 	lastURL := urlParts[len(urlParts)-1]
 	return strings.Replace(lastURL, ".git", "", 1)
+}
 
+func (g *GitHandler) PRs() int {
+	if g.repo == nil {
+		return 0
+	}
+	trackedAuthorsJoined := strings.Join(g.trackedAuthors, ",")
+	jsonOutput := g.execGHCommand([]string{"pr", "list", "--author", trackedAuthorsJoined, "--json", "title"}, g.path)
+	var unmarshalled []struct{ Title string }
+	json.Unmarshal([]byte(jsonOutput), &unmarshalled)
+	return len(unmarshalled)
 }

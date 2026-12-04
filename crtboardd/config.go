@@ -19,6 +19,7 @@ type AsanaModule struct {
 type GitModule struct {
 	/** Abs paths to git repos crtboardctl may access */
 	AvailableRepos []string
+	TrackedAuthors []string
 }
 
 type Modules struct {
@@ -105,8 +106,9 @@ func (c *Config) Realize() {
 		// semantics,
 		// see https://stackoverflow.com/a/4963886
 		availableRepo := &c.AvailableGitRepos[i]
-		gitHandler := handlers.NewGitHandler(availableRepo.Path)
+		gitHandler := handlers.NewGitHandler(availableRepo.Path, c.Local.Modules.Git.TrackedAuthors)
 		availableRepo.Branch = gitHandler.Branch()
 		availableRepo.Name = gitHandler.Name()
+		availableRepo.PRs = uint8(gitHandler.PRs())
 	}
 }
