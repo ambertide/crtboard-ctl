@@ -29,6 +29,8 @@ type Modules struct {
 
 type LocalConfig struct {
 	Modules Modules
+	// Can be used to configure where the web interface is
+	CrtboardWebHost string
 }
 
 /** These are the realised types */
