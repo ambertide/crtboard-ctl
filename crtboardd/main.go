@@ -38,6 +38,10 @@ func main() {
 
 		})
 	})
+	r.Route("/pair", func(r chi.Router) {
+		r.Get("/flow", app.startAuthFlow)
+		r.Put("/client/{clientID}", app.pairClient)
+	})
 
 	log.Fatal(http.ListenAndServe(":1024", r))
 }
