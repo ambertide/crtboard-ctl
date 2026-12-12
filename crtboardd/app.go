@@ -1,22 +1,38 @@
 package main
 
 import (
+	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/json"
+	"log"
 	"net/http"
 	"strings"
+	"uuid"
 
 	"crt.amberti.de/crtboardd/auth"
+	"github.com/go-chi/chi/v5"
 )
 
+type connection struct {
+	Client string
+	// key used to sign responses for a connection
+	ServerKey *mldsa.PrivateKey
+	// Key expected by client to be used
+	ClientKey *mldsa.PublicKey
+}
+
 type app struct {
-	Config Config
+	Config             Config
+	PendingConnections map[string]connection
+	ActiveConnections  map[string]connection
 }
 
 func newApp() *app {
 	app := new(app)
 	app.Config = *NewConfig()
 	app.Config.Realize()
+	app.PendingConnections = map[string]connection{}
+	app.ActiveConnections = map[string]connection{}
 	return app
 }
 
@@ -34,7 +50,9 @@ func (app *app) getConfig(w http.ResponseWriter, r *http.Request) {
 
 // Create a private public key pair to connect to a client
 func (app *app) startAuthFlow(w http.ResponseWriter, r *http.Request) {
-	puK, err := auth.GenerateOutgoingKeyPair(app.Config.Local.CrtboardWebHost)
+	key, err := auth.GenerateOutgoingKeyPair(app.Config.Local.CrtboardWebHost)
+	uuid := uuid.NewV7().String()
+	app.PendingConnections[uuid] = connection{Client: "", ServerKey: key, ClientKey: nil}
 	if err != nil {
 		http.Error(w, http.StatusText(401), 401)
 	}
@@ -44,10 +62,97 @@ func (app *app) startAuthFlow(w http.ResponseWriter, r *http.Request) {
 	urlBuilder.WriteString("/pair?hostname=")
 	urlBuilder.WriteString(r.Host)
 	urlBuilder.WriteString("&puk=")
-	urlBuilder.WriteString(base64.URLEncoding.EncodeToString(puK))
+	urlBuilder.WriteString(base64.URLEncoding.EncodeToString(key.PublicKey().Bytes()))
 	http.Redirect(w, r, urlBuilder.String(), 302)
 }
 
 func (app *app) pairClient(w http.ResponseWriter, r *http.Request) {
+	clientID := chi.URLParam(r, "clientID")
+	defer r.Body.Close()
+	decoder := json.NewDecoder(r.Body)
+	jsonBody := struct {
+		ServerPublicKey string `json:"serverPublicKey"`
+		ClientPublicKey string `json:"clientPublicKey"`
+	}{}
+	err := decoder.Decode(&jsonBody)
+	if err != nil {
+		log.Println("Unable to parse due pair complete request")
+		log.Println(err)
+		http.Error(w, http.StatusText(401), 401)
+		return
+	}
+	// After the pair returns we need to find the corresponding pending connection
+	var foundUUID string
+	var foundCandidate connection
+	for uuid, candidate := range app.PendingConnections {
+		b64EncodedString := base64.URLEncoding.EncodeToString(candidate.ServerKey.PublicKey().Bytes())
+		if b64EncodedString == jsonBody.ServerPublicKey {
+			// ie: we found the key we came for, it was authenticated
+			// we need to import the ML-DSA-44 public key and promote this connection to an
+			// active connection
+			foundUUID = uuid
+			foundCandidate = candidate
+			break
+		}
+	}
+	defer delete(app.PendingConnections, foundUUID)
+	clientPublicKey, err := auth.ImportIncomingKey(jsonBody.ClientPublicKey)
+	if err != nil {
+		log.Println("Unable to import public ML-DSA-44 Key due to %s", err)
+		http.Error(w, http.StatusText(401), 401)
+		return
+	}
+	foundCandidate.ClientKey = clientPublicKey
+	foundCandidate.Client = clientID
+	app.ActiveConnections[clientID] = foundCandidate
+	// finally let's return a meaningful thing.
+	w.WriteHeader(http.StatusCreated)
+}
 
+type base64ConnectionRecord struct {
+	Client string `json:"client"`
+	Server string `json:"server"`
+}
+
+// Get a list of all clients
+func (app *app) GetClients(w http.ResponseWriter, r *http.Request) {
+	connections := struct {
+		ActiveConnections  map[string]base64ConnectionRecord `json:"activeConnections"`
+		PendingConnections map[string]base64ConnectionRecord `json:"pendingConnections"`
+	}{}
+
+	connections.ActiveConnections = map[string]base64ConnectionRecord{}
+	connections.PendingConnections = map[string]base64ConnectionRecord{}
+
+	for uuid, pendingConn := range app.PendingConnections {
+		var record base64ConnectionRecord
+		record.Server = base64.URLEncoding.EncodeToString(pendingConn.ServerKey.PublicKey().Bytes())
+		record.Client = base64.URLEncoding.EncodeToString(pendingConn.ClientKey.Bytes())
+		connections.PendingConnections[uuid] = record
+	}
+
+	// And same for connected ones
+
+	for name, activeConn := range app.ActiveConnections {
+		var record base64ConnectionRecord
+		record.Server = base64.URLEncoding.EncodeToString(activeConn.ServerKey.PublicKey().Bytes())
+		record.Client = base64.URLEncoding.EncodeToString(activeConn.ClientKey.Bytes())
+		connections.ActiveConnections[name] = record
+	}
+
+	bytes, err := json.Marshal(connections)
+
+	if len(connections.ActiveConnections) == 0 && len(connections.PendingConnections) == 0 {
+		http.Error(w, http.StatusText(404), 404)
+		return
+	}
+
+	if err != nil {
+		log.Println("Unable to get connections due to %s", err)
+		http.Error(w, http.StatusText(500), 500)
+		return
+	}
+
+	w.Write(bytes)
+	w.WriteHeader(http.StatusOK)
 }

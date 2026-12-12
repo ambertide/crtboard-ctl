@@ -15,6 +15,13 @@ func statusHandler(w http.ResponseWriter, r *http.Request) {
 	fmt.Fprintf(w, "Ok!")
 }
 
+func ContentTypeMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		next.ServeHTTP(w, r)
+	})
+}
+
 func main() {
 	r := chi.NewRouter()
 	app := newApp()
@@ -35,6 +42,7 @@ func main() {
 	r.Use(middleware.ClientIPFromRemoteAddr) // pick one ClientIPFrom* based on your infra, see below
 	r.Use(middleware.Logger)
 	r.Use(middleware.Recoverer)
+	r.Use(ContentTypeMiddleware)
 
 	// Set a timeout value on the request context (ctx), that will signal
 	// through ctx.Done() that the request has timed out and further
@@ -53,6 +61,7 @@ func main() {
 	r.Route("/pair", func(r chi.Router) {
 		r.Get("/flow", app.startAuthFlow)
 		r.Put("/client/{clientID}", app.pairClient)
+		r.Get("/client", app.GetClients)
 	})
 
 	log.Fatal(http.ListenAndServe(":1024", r))
