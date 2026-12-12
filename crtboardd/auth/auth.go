@@ -2,7 +2,7 @@ package auth
 
 import (
 	"crypto/mldsa"
-	"errors"
+	"encoding/base64"
 	"log"
 	"os"
 	"strings"
@@ -31,19 +31,28 @@ func storePrivateKey(hostname string, sk *mldsa.PrivateKey) bool {
 
 // Generate a key pair for outgoing pair of a hostname
 // save the private key to fs and return public key.
-func GenerateOutgoingKeyPair(hostname string) ([]byte, error) {
+func GenerateOutgoingKeyPair(hostname string) (*mldsa.PrivateKey, error) {
 	// The signer generates a new ML-DSA-44 key pair.
 	sk, err := mldsa.GenerateKey(mldsa.MLDSA44())
 	if err != nil {
 		log.Println(err)
+		return nil, err
 	}
 
-	// Store the private key
-	successful := storePrivateKey(hostname, sk)
-	if !successful {
-		return []byte{}, errors.New("Unable to save private Key")
-	}
 	// The signer publishes the public key encoding.
-	publicKey := sk.PublicKey().Bytes()
-	return publicKey, nil
+	return sk, nil
+}
+
+func ImportIncomingKey(base64EncodedPublicKey string) (*mldsa.PublicKey, error) {
+	publicKeyBytes, err := base64.URLEncoding.DecodeString(base64EncodedPublicKey)
+	if err != nil {
+		log.Println("Unable to properly import public key of client")
+		return nil, err
+	}
+	pk, err := mldsa.NewPublicKey(
+		mldsa.MLDSA44(),
+		publicKeyBytes,
+	)
+
+	return pk, err
 }
