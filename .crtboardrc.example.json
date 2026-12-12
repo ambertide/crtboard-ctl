@@ -1,0 +1,14 @@
+{
+    "modules": {
+        "git": {
+            "availableRepos": [],
+            "trackedAuthors": [
+                "@me"
+            ]
+        },
+        "asana": {
+            "PERSONAL_TOKEN": ""
+        }
+    },
+    "crtboardWebHost": "localhost:5173"
+}
