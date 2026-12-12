@@ -32,8 +32,8 @@ func storePrivateKey(hostname string, sk *mldsa.PrivateKey) bool {
 // Generate a key pair for outgoing pair of a hostname
 // save the private key to fs and return public key.
 func GenerateOutgoingKeyPair(hostname string) ([]byte, error) {
-	// The signer generates a new ML-DSA-65 key pair.
-	sk, err := mldsa.GenerateKey(mldsa.MLDSA65())
+	// The signer generates a new ML-DSA-44 key pair.
+	sk, err := mldsa.GenerateKey(mldsa.MLDSA44())
 	if err != nil {
 		log.Println(err)
 	}
