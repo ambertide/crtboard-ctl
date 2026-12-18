@@ -4,7 +4,7 @@ import (
 	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/json"
-	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"strings"
@@ -159,5 +159,5 @@ func (app *app) GetClients(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *app) Status(w http.ResponseWriter, r *http.Request) {
-	fmt.Println(w, "Ok!")
+	io.WriteString(w, "{\"status\": \"Ok!\"}")
 }
