@@ -123,11 +123,7 @@ func main() {
 	r.Route("/config", func(r chi.Router) {
 		r.Get("/", app.getConfig)
 	})
-	r.Route("/resource", func(r chi.Router) {
-		r.Route("/asana", func(r chi.Router) {
 
-		})
-	})
 	r.Route("/pair", func(r chi.Router) {
 		r.Get("/flow", app.startAuthFlow)
 		r.Put("/client/{clientID}", app.pairClient)
@@ -139,6 +135,14 @@ func main() {
 		r.Use(sessionMiddleware)
 		r.Use(responseSignMiddleware)
 		r.Get("/status", app.Status)
+		r.Route("/resource", func(r chi.Router) {
+			r.Route("/asana", func(r chi.Router) {
+
+			})
+			r.Route("/git", func(r chi.Router) {
+				r.Get("/", app.GetAvailableGitResources)
+			})
+		})
 	})
 	log.Fatal(http.ListenAndServe(":1024", r))
 }

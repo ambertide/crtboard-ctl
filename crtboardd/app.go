@@ -160,3 +160,13 @@ func (app *app) GetClients(w http.ResponseWriter, r *http.Request) {
 func (app *app) Status(w http.ResponseWriter, r *http.Request) {
 	io.WriteString(w, "{\"status\": \"Ok!\"}")
 }
+
+func (app *app) GetAvailableGitResources(w http.ResponseWriter, r *http.Request) {
+	repoNames := make([]string, len(app.Config.AvailableGitRepos))
+	for i, repo := range app.Config.AvailableGitRepos {
+		repoNames[i] = repo.Name
+	}
+	json.MarshalWrite(w, struct {
+		Repos []string `json:"repos"`
+	}{Repos: repoNames})
+}
