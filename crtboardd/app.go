@@ -3,7 +3,7 @@ package main
 import (
 	"crypto/mldsa"
 	"encoding/base64"
-	"encoding/json"
+	"encoding/json/v2"
 	"io"
 	"log"
 	"net/http"
@@ -70,12 +70,11 @@ func (app *app) startAuthFlow(w http.ResponseWriter, r *http.Request) {
 func (app *app) pairClient(w http.ResponseWriter, r *http.Request) {
 	clientID := chi.URLParam(r, "clientID")
 	defer r.Body.Close()
-	decoder := json.NewDecoder(r.Body)
 	jsonBody := struct {
 		ServerPublicKey string `json:"serverPublicKey"`
 		ClientPublicKey string `json:"clientPublicKey"`
 	}{}
-	err := decoder.Decode(&jsonBody)
+	err := json.UnmarshalRead(r.Body, &jsonBody)
 	if err != nil {
 		log.Println("Unable to parse due pair complete request")
 		log.Println(err)
