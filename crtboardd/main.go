@@ -147,6 +147,9 @@ func main() {
 			})
 			r.Route("/git", func(r chi.Router) {
 				r.Get("/", app.GetAvailableGitResources)
+				r.Query("/", app.QueryGitResources)
+				r.Put("/{repo}/selected", app.SelectGitRepo)
+				r.Delete("/{repo}/selected", app.DeselectGitRepo)
 			})
 		})
 	})

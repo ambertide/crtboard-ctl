@@ -183,3 +183,83 @@ func (app *app) GetAvailableGitResources(w http.ResponseWriter, r *http.Request)
 		Repos []string `json:"repos"`
 	}{Repos: repoNames})
 }
+
+type filter struct {
+	Selected bool `json:"selected"`
+}
+
+func (app *app) QueryGitResources(w http.ResponseWriter, r *http.Request) {
+	currentFilter := filter{}
+	err := json.UnmarshalRead(r.Body, &currentFilter)
+	if err != nil {
+		log.Println(err.Error())
+		http.Error(w, http.StatusText(400), 400)
+		return
+	}
+	repoNames := make([]string, len(app.Config.AvailableGitRepos))
+	n := 0
+	for _, repo := range app.Config.AvailableGitRepos {
+		if currentFilter.Selected == repo.Selected {
+			repoNames[n] = repo.Name
+			n++
+		}
+	}
+	repoNames = repoNames[:n]
+	json.MarshalWrite(
+		w,
+		struct {
+			Repos  []string `json:"repos"`
+			Filter filter   `json:"filter"`
+		}{
+			Repos:  repoNames,
+			Filter: currentFilter,
+		},
+	)
+}
+
+// Get a pointer to a repository
+func (app *app) findRepo(repo string) *AvailableGitRepo {
+	for i, maybeRepo := range app.Config.AvailableGitRepos {
+		if maybeRepo.Name == repo {
+			return &app.Config.AvailableGitRepos[i]
+		}
+	}
+	return nil
+}
+
+func (app *app) SelectGitRepo(w http.ResponseWriter, r *http.Request) {
+	repo := chi.URLParam(r, "repo")
+	if repo == "" {
+		log.Println("Did not provide git repo")
+		http.Error(w, http.StatusText(400), 400)
+		return
+	}
+	maybeRepo := app.findRepo(repo)
+	if maybeRepo == nil {
+		log.Println("Could not find %s", repo)
+		http.Error(w, http.StatusText(400), 400)
+		return
+	}
+	maybeRepo.Selected = true
+	json.MarshalWrite(w, maybeRepo)
+}
+
+func (app *app) DeselectGitRepo(w http.ResponseWriter, r *http.Request) {
+	repo := chi.URLParam(r, "repo")
+	if repo == "" {
+		log.Println("Did not provide git repo")
+		http.Error(w, http.StatusText(400), 400)
+		return
+	}
+	maybeRepo := app.findRepo(repo)
+	if maybeRepo == nil {
+		log.Println("Could not find %s", repo)
+		http.Error(w, http.StatusText(400), 400)
+		return
+	}
+	maybeRepo.Selected = false
+	// 204 Empty should be empty but signature requires a content-digest even for empty string
+	// In https://crypto.stackexchange.com/a/26135 it is established this is the sha256 for ""
+	w.Header().Set("Content-Digest", "sha-256=:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855=:")
+	w.WriteHeader(204)
+}
