@@ -37,6 +37,12 @@ func makeSessionMiddleware(app *app) func(http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			// Those have special auth stuff inside them
 			// otherwise check if the user have a session id
+			if app.Config.Local.AllowRequestSignatureSkip && r.Header.Get("crtboardd-skip-signature") == "true" {
+				log.Println("Skipping auth per configuration and request header")
+				ctx := context.WithValue(r.Context(), "clientID", "0")
+				next.ServeHTTP(w, r.WithContext(ctx))
+				return
+			}
 			clientID := r.Header.Get("client-id")
 			activeClient, clientFound := app.ActiveConnections[clientID]
 			if clientFound {

@@ -10,5 +10,6 @@
             "PERSONAL_TOKEN": ""
         }
     },
-    "crtboardWebHost": "localhost:5173"
+    "crtboardWebHost": "localhost:5173",
+    "allowRequestSignatureSkip": false
 }

@@ -34,7 +34,20 @@ func newApp() *app {
 	app.Config.Realize()
 	app.PendingConnections = map[string]connection{}
 	app.ActiveConnections = map[string]connection{}
+	if app.Config.Local.AllowRequestSignatureSkip {
+		app.setMockConfig()
+		log.Println("Set mock key for response signing!")
+	}
 	return app
+}
+
+func (app *app) setMockConfig() {
+	var conn connection
+	key, _ := auth.GenerateOutgoingKeyPair(app.Config.Local.CrtboardWebHost)
+	conn.ServerKey = key
+	conn.Client = "mock"
+	conn.ClientKey = key.PublicKey()
+	app.ActiveConnections["0"] = conn
 }
 
 // Get the currently executing config
