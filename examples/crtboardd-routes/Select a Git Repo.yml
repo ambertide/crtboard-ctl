@@ -1,0 +1,23 @@
+info:
+  name: Select a Git Repo
+  type: http
+  seq: 3
+
+http:
+  method: PUT
+  url: http://localhost:1024/resource/:type/:repo/selected
+  params:
+    - name: repo
+      value: beemu
+      type: path
+    - name: type
+      value: git
+      type: path
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false

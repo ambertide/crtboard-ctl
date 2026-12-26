@@ -1,0 +1,26 @@
+info:
+  name: Query Resources
+  type: http
+  seq: 2
+
+http:
+  method: QUERY
+  url: http://localhost:1024/resource/:type
+  params:
+    - name: type
+      value: git
+      type: path
+  body:
+    type: json
+    data: |-
+      {
+        "selected": true
+      }
+  auth: inherit
+
+settings:
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
