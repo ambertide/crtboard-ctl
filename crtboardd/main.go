@@ -106,7 +106,7 @@ func main() {
 		// AllowedOrigins:   []string{"https://foo.com"}, // Use this to allow specific origin hosts
 		AllowedOrigins: []string{"*"},
 		// AllowOriginFunc:  func(r *http.Request, origin string) bool { return true },
-		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS"},
+		AllowedMethods:   []string{"GET", "POST", "PUT", "DELETE", "OPTIONS", "QUERY"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token", "Content-Digest", "Signature", "Signature-Input", "Nonce", "Timestamp", "client-id"},
 		ExposedHeaders:   []string{"Link", "Content-Digest", "Signature", "Signature-Input", "Nonce", "Timestamp", "client-id"},
 		AllowCredentials: false,
