@@ -4,14 +4,17 @@ import (
 	"crypto/mldsa"
 	"encoding/base64"
 	"encoding/json/v2"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
 	"strings"
+	"time"
 	"uuid"
 
 	"crt.amberti.de/crtboardd/auth"
 	"github.com/go-chi/chi/v5"
+	"github.com/go-jose/go-jose/v5"
 )
 
 type connection struct {
@@ -262,4 +265,78 @@ func (app *app) DeselectGitRepo(w http.ResponseWriter, r *http.Request) {
 	// In https://crypto.stackexchange.com/a/26135 it is established this is the sha256 for ""
 	w.Header().Set("Content-Digest", "sha-256=:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855=:")
 	w.WriteHeader(204)
+}
+
+func (app *app) GetEventStream(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	// Create a channel for client disconnection
+	clientGone := r.Context().Done()
+	clientID, ok := r.Context().Value("clientID").(string)
+	if !ok {
+		log.Println("Unable to get client")
+		http.Error(w, http.StatusText(403), 403)
+		return
+	}
+	signingKeyForServer := app.ActiveConnections[clientID].ServerKey
+
+	if signingKeyForServer == nil {
+		log.Println("Unable get create signing key")
+		http.Error(w, http.StatusText(403), 403)
+		return
+	}
+
+	signer, err := jose.NewSigner(jose.SigningKey{Algorithm: jose.MLDSA44, Key: signingKeyForServer}, nil)
+
+	if err != nil {
+		log.Println("Unable to create signer")
+		http.Error(w, http.StatusText(403), 403)
+		return
+	}
+
+	rc := http.NewResponseController(w)
+	t := time.NewTicker(time.Second)
+	defer t.Stop()
+	for {
+		select {
+		case <-clientGone:
+			fmt.Println("Client disconnected")
+			return
+		case <-t.C:
+			jsonString, errMarshal := json.Marshal(struct {
+				Type  string `json:"type"`
+				Data  string `json:"pong"`
+				Nonce string `json:"nonce"`
+			}{
+				Type:  "ping",
+				Data:  "pong",
+				Nonce: uuid.NewV7().String(),
+			})
+			if errMarshal != nil {
+				return
+			}
+
+			signedPayload, signErr := signer.Sign(jsonString)
+
+			if signErr != nil {
+				return
+			}
+
+			payload, serialErr := signedPayload.CompactSerialize()
+
+			if serialErr != nil {
+				continue
+			}
+
+			_, err := fmt.Fprintf(w, "data: %s\n\n", payload)
+			if err != nil {
+				return
+			}
+			err = rc.Flush()
+			if err != nil {
+				return
+			}
+		}
+	}
 }

@@ -120,17 +120,13 @@ func main() {
 	r.Use(middleware.Recoverer)
 	r.Use(CommonHeadersMiddleware)
 
-	// Set a timeout value on the request context (ctx), that will signal
-	// through ctx.Done() that the request has timed out and further
-	// processing should be stopped.
-	r.Use(middleware.Timeout(60 * time.Second))
-
 	r.Get("/", statusHandler)
 	r.Route("/config", func(r chi.Router) {
 		r.Get("/", app.getConfig)
 	})
 
 	r.Route("/pair", func(r chi.Router) {
+		r.Use(middleware.Timeout(60 * time.Second))
 		r.Get("/flow", app.startAuthFlow)
 		r.Put("/client/{clientID}", app.pairClient)
 		r.Get("/client", app.GetClients)
@@ -139,17 +135,23 @@ func main() {
 	// Authenticated routes
 	r.Group(func(r chi.Router) {
 		r.Use(sessionMiddleware)
-		r.Use(responseSignMiddleware)
-		r.Get("/status", app.Status)
-		r.Route("/resource", func(r chi.Router) {
-			r.Route("/asana", func(r chi.Router) {
+		r.Get("/events", app.GetEventStream)
+		r.Group(func(r chi.Router) {
+			r.Use(middleware.Timeout(60 * time.Second))
+			// Even more authenticated routes,
+			// ie: two way auth from server too!
+			r.Use(responseSignMiddleware)
+			r.Get("/status", app.Status)
+			r.Route("/resource", func(r chi.Router) {
+				r.Route("/asana", func(r chi.Router) {
 
-			})
-			r.Route("/git", func(r chi.Router) {
-				r.Get("/", app.GetAvailableGitResources)
-				r.Query("/", app.QueryGitResources)
-				r.Put("/{repo}/selected", app.SelectGitRepo)
-				r.Delete("/{repo}/selected", app.DeselectGitRepo)
+				})
+				r.Route("/git", func(r chi.Router) {
+					r.Get("/", app.GetAvailableGitResources)
+					r.Query("/", app.QueryGitResources)
+					r.Put("/{repo}/selected", app.SelectGitRepo)
+					r.Delete("/{repo}/selected", app.DeselectGitRepo)
+				})
 			})
 		})
 	})
