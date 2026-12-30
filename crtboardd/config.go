@@ -50,6 +50,57 @@ type AvailableGitRepo struct {
 	Selected bool
 }
 
+type GitEventData struct {
+	repoName   *string
+	branch     *string
+	newPrCount *int
+}
+
+type GitEvent struct {
+	Type string       `json:"type"`
+	Data GitEventData `json:"data"`
+}
+
+// Create a git switch event, call after changing bracnh name.
+func (r *AvailableGitRepo) EmitGitSwitchEvent() GitEvent {
+	event := GitEvent{}
+	event.Type = "git/switch"
+	eventData := GitEventData{}
+	eventData.branch = &r.Branch
+	eventData.repoName = &r.Name
+	return event
+}
+
+func (r *AvailableGitRepo) EmitGitPRCountChangeEvent() GitEvent {
+	event := GitEvent{}
+	event.Type = "git/pr_count_change"
+	eventData := GitEventData{}
+	eventData.repoName = &r.Branch
+	eventData.newPrCount = &r.PRs
+	return event
+}
+
+// Caculate the new values for a git repo, set them
+// and return a slice of events emitted.
+func (r *AvailableGitRepo) update(c *Config) []GitEvent {
+	events := []GitEvent{}
+	handler := handlers.NewGitHandler(r.Path, c.Local.Modules.Git.TrackedAuthors)
+	newBranch := handler.Branch()
+	if newBranch != r.Branch {
+		r.Branch = newBranch
+		events = append(events, r.EmitGitSwitchEvent())
+	}
+
+	newPRCount := handler.PRs()
+
+	if newPRCount != int(r.PRs) {
+		r.PRs = uint8(newPRCount)
+		events = append(events, r.EmitGitPRCountChangeEvent())
+	}
+
+	return events
+}
+
 /** Realised app config */
 type Config struct {
 	Local             LocalConfig
