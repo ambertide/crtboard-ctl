@@ -267,6 +267,69 @@ func (app *app) DeselectGitRepo(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(204)
 }
 
+type StreamEvent struct {
+	Type string `json:"type"`
+	Data any    `json:"data"`
+}
+
+func (app *app) emitPing(_ ...any) StreamEvent {
+	return StreamEvent{
+		Type: "ping",
+		Data: "pong",
+	}
+}
+
+// Wrap an emitter handler with a signer so that the emitted events
+// are signed into JWS.
+func (app *app) makeSignedEmitter(signer jose.Signer, emitter func(args ...any) StreamEvent) func(args ...any) string {
+	return func(args ...any) string {
+		event := emitter(args...)
+		eventWithNonce := struct {
+			Type  string `json:"type"`
+			Data  any    `json:"data"`
+			Nonce string `json:"nonce"`
+		}{
+			Type:  event.Type,
+			Data:  event.Data,
+			Nonce: uuid.NewV7().String(),
+		}
+		marshalledString, err := json.Marshal(eventWithNonce)
+		if err != nil {
+			log.Println("Unable to marshall an event")
+			return ""
+		}
+
+		signedPayload, signErr := signer.Sign(marshalledString)
+
+		if signErr != nil {
+			log.Println("Unable to sign an event")
+			return ""
+		}
+
+		maybeCompactSerialized, _ := signedPayload.CompactSerialize()
+		return maybeCompactSerialized
+	}
+}
+
+// Turn a marshalled stream event emitter to emit their events to an io.Writer in
+// HTTP SSE format
+func (app *app) makeSSEEmitter(w http.ResponseWriter, rc *http.ResponseController, emitter func(args ...any) string) func(args ...any) {
+	return func(args ...any) {
+		event := emitter(args...)
+		_, err := fmt.Fprintf(w, "data: %s\n\n", event)
+		if err != nil {
+			log.Println("Unable to emit encoded string payload")
+			return
+		}
+		err = rc.Flush()
+
+		if err != nil {
+			log.Println("Unable to flush the buffer")
+			return
+		}
+	}
+}
+
 func (app *app) GetEventStream(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
@@ -296,47 +359,18 @@ func (app *app) GetEventStream(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rc := http.NewResponseController(w)
-	t := time.NewTicker(time.Second)
-	defer t.Stop()
+	pingTimer := time.NewTicker(time.Second)
+
+	emitPing := app.makeSSEEmitter(w, rc, app.makeSignedEmitter(signer, app.emitPing))
+
+	defer pingTimer.Stop()
 	for {
 		select {
 		case <-clientGone:
 			fmt.Println("Client disconnected")
 			return
-		case <-t.C:
-			jsonString, errMarshal := json.Marshal(struct {
-				Type  string `json:"type"`
-				Data  string `json:"pong"`
-				Nonce string `json:"nonce"`
-			}{
-				Type:  "ping",
-				Data:  "pong",
-				Nonce: uuid.NewV7().String(),
-			})
-			if errMarshal != nil {
-				return
-			}
-
-			signedPayload, signErr := signer.Sign(jsonString)
-
-			if signErr != nil {
-				return
-			}
-
-			payload, serialErr := signedPayload.CompactSerialize()
-
-			if serialErr != nil {
-				continue
-			}
-
-			_, err := fmt.Fprintf(w, "data: %s\n\n", payload)
-			if err != nil {
-				return
-			}
-			err = rc.Flush()
-			if err != nil {
-				return
-			}
+		case <-pingTimer.C:
+			emitPing()
 		}
 	}
 }
