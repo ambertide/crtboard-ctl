@@ -46,14 +46,14 @@ type AvailableGitRepo struct {
 	Name     string
 	Path     string
 	Branch   string
-	PRs      uint8
+	PRs      int
 	Selected bool
 }
 
 type GitEventData struct {
-	repoName   *string
-	branch     *string
-	newPrCount *int
+	RepoName   *string `json:"repoName"`
+	Branch     *string `json:"branch"`
+	NewPrCount *int    `json:"newPrCount"`
 }
 
 type GitEvent struct {
@@ -66,8 +66,8 @@ func (r *AvailableGitRepo) EmitGitSwitchEvent() GitEvent {
 	event := GitEvent{}
 	event.Type = "git/switch"
 	eventData := GitEventData{}
-	eventData.branch = &r.Branch
-	eventData.repoName = &r.Name
+	eventData.Branch = &r.Branch
+	eventData.RepoName = &r.Name
 	return event
 }
 
@@ -75,8 +75,8 @@ func (r *AvailableGitRepo) EmitGitPRCountChangeEvent() GitEvent {
 	event := GitEvent{}
 	event.Type = "git/pr_count_change"
 	eventData := GitEventData{}
-	eventData.repoName = &r.Branch
-	eventData.newPrCount = &r.PRs
+	eventData.RepoName = &r.Branch
+	eventData.NewPrCount = &r.PRs
 	return event
 }
 
@@ -93,8 +93,8 @@ func (r *AvailableGitRepo) update(c *Config) []GitEvent {
 
 	newPRCount := handler.PRs()
 
-	if newPRCount != int(r.PRs) {
-		r.PRs = uint8(newPRCount)
+	if newPRCount != r.PRs {
+		r.PRs = newPRCount
 		events = append(events, r.EmitGitPRCountChangeEvent())
 	}
 
@@ -163,7 +163,7 @@ func (c *Config) Realize() {
 		gitHandler := handlers.NewGitHandler(availableRepo.Path, c.Local.Modules.Git.TrackedAuthors)
 		availableRepo.Branch = gitHandler.Branch()
 		availableRepo.Name = gitHandler.Name()
-		availableRepo.PRs = uint8(gitHandler.PRs())
+		availableRepo.PRs = gitHandler.PRs()
 	}
 }
 
@@ -173,10 +173,11 @@ func (c *Config) GetGitReposByTrackStatus(selected bool) []*AvailableGitRepo {
 	n := 0
 	for i, repo := range c.AvailableGitRepos {
 		if selected == repo.Selected {
-			repos[n] = repos[i]
+			repos[n] = &c.AvailableGitRepos[i]
 			n++
 		}
 	}
+	repos = repos[:n]
 	return repos
 }
 
