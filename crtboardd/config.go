@@ -166,3 +166,27 @@ func (c *Config) Realize() {
 		availableRepo.PRs = uint8(gitHandler.PRs())
 	}
 }
+
+// Get an array of pointers to available git repos
+func (c *Config) GetGitReposByTrackStatus(selected bool) []*AvailableGitRepo {
+	repos := make([]*AvailableGitRepo, len(c.AvailableGitRepos))
+	n := 0
+	for i, repo := range c.AvailableGitRepos {
+		if selected == repo.Selected {
+			repos[n] = repos[i]
+			n++
+		}
+	}
+	return repos
+}
+
+// Update tracked repos and return their events
+func (c *Config) UpdateTrackedGitRepos() []GitEvent {
+	trackedRepos := c.GetGitReposByTrackStatus(true)
+	events := []GitEvent{}
+	for _, repo := range trackedRepos {
+		emittedEventsDuringUpdate := repo.update(c)
+		events = append(events, emittedEventsDuringUpdate...)
+	}
+	return events
+}

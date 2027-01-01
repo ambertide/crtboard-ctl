@@ -199,15 +199,13 @@ func (app *app) QueryGitResources(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, http.StatusText(400), 400)
 		return
 	}
-	repoNames := make([]string, len(app.Config.AvailableGitRepos))
-	n := 0
-	for _, repo := range app.Config.AvailableGitRepos {
+	repos := app.Config.GetGitReposByTrackStatus(currentFilter.Selected)
+	repoNames := make([]string, len(repos))
+	for i, repo := range repos {
 		if currentFilter.Selected == repo.Selected {
-			repoNames[n] = repo.Name
-			n++
+			repoNames[i] = repo.Name
 		}
 	}
-	repoNames = repoNames[:n]
 	json.MarshalWrite(
 		w,
 		struct {
