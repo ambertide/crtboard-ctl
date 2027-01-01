@@ -283,6 +283,21 @@ func (app *app) emitPing(_ ...any) StreamEvent {
 	}
 }
 
+// Emit a single git event
+func (app *app) emitGitEvent(eventsAndUnused ...any) StreamEvent {
+	repoEvent, ok := eventsAndUnused[0].(GitEvent)
+	if ok {
+		return StreamEvent{
+			Type: repoEvent.Type,
+			Data: repoEvent.Data,
+		}
+	}
+	return StreamEvent{
+		Type: "invalid",
+		Data: "null",
+	}
+}
+
 // Wrap an emitter handler with a signer so that the emitted events
 // are signed into JWS.
 func (app *app) makeSignedEmitter(signer jose.Signer, emitter func(args ...any) StreamEvent) func(args ...any) (string, StreamEventWithNonce) {
@@ -360,8 +375,10 @@ func (app *app) GetEventStream(w http.ResponseWriter, r *http.Request) {
 
 	rc := http.NewResponseController(w)
 	pingTimer := time.NewTicker(time.Second)
+	gitTimer := time.NewTicker(5 * time.Second)
 
 	emitPing := app.makeSSEEmitter(w, rc, app.makeSignedEmitter(signer, app.emitPing))
+	emitGitEvent := app.makeSSEEmitter(w, rc, app.makeSignedEmitter(signer, app.emitGitEvent))
 
 	defer pingTimer.Stop()
 	for {
@@ -371,6 +388,11 @@ func (app *app) GetEventStream(w http.ResponseWriter, r *http.Request) {
 			return
 		case <-pingTimer.C:
 			emitPing()
+		case <-gitTimer.C:
+			gitEvents := app.Config.UpdateTrackedGitRepos()
+			for _, repoEvent := range gitEvents {
+				emitGitEvent(repoEvent)
+			}
 		}
 	}
 }
