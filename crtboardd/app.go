@@ -270,6 +270,12 @@ type StreamEvent struct {
 	Data any    `json:"data"`
 }
 
+type StreamEventWithNonce struct {
+	Type  string `json:"type"`
+	Data  any    `json:"data"`
+	Nonce string `json:"nonce"`
+}
+
 func (app *app) emitPing(_ ...any) StreamEvent {
 	return StreamEvent{
 		Type: "ping",
@@ -279,14 +285,10 @@ func (app *app) emitPing(_ ...any) StreamEvent {
 
 // Wrap an emitter handler with a signer so that the emitted events
 // are signed into JWS.
-func (app *app) makeSignedEmitter(signer jose.Signer, emitter func(args ...any) StreamEvent) func(args ...any) string {
-	return func(args ...any) string {
+func (app *app) makeSignedEmitter(signer jose.Signer, emitter func(args ...any) StreamEvent) func(args ...any) (string, StreamEventWithNonce) {
+	return func(args ...any) (string, StreamEventWithNonce) {
 		event := emitter(args...)
-		eventWithNonce := struct {
-			Type  string `json:"type"`
-			Data  any    `json:"data"`
-			Nonce string `json:"nonce"`
-		}{
+		eventWithNonce := StreamEventWithNonce{
 			Type:  event.Type,
 			Data:  event.Data,
 			Nonce: uuid.NewV7().String(),
@@ -305,16 +307,16 @@ func (app *app) makeSignedEmitter(signer jose.Signer, emitter func(args ...any) 
 		}
 
 		maybeCompactSerialized, _ := signedPayload.CompactSerialize()
-		return maybeCompactSerialized
+		return maybeCompactSerialized, eventWithNonce
 	}
 }
 
 // Turn a marshalled stream event emitter to emit their events to an io.Writer in
 // HTTP SSE format
-func (app *app) makeSSEEmitter(w http.ResponseWriter, rc *http.ResponseController, emitter func(args ...any) string) func(args ...any) {
+func (app *app) makeSSEEmitter(w http.ResponseWriter, rc *http.ResponseController, emitter func(args ...any) (string, StreamEventWithNonce)) func(args ...any) {
 	return func(args ...any) {
-		event := emitter(args...)
-		_, err := fmt.Fprintf(w, "data: %s\n\n", event)
+		marshalledEvent, originalEvent := emitter(args...)
+		_, err := fmt.Fprintf(w, "event: %s\nid: %s\ndata: %s\n\n", originalEvent.Type, originalEvent.Nonce, marshalledEvent)
 		if err != nil {
 			log.Println("Unable to emit encoded string payload")
 			return
