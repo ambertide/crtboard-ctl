@@ -43,11 +43,11 @@ type AvailableProject struct {
 }
 
 type AvailableGitRepo struct {
-	Name     string
-	Path     string
-	Branch   string
-	PRs      int
-	Selected bool
+	Name     string `json:"name"`
+	Path     string `json:"path"`
+	Branch   string `json:"branch"`
+	PRs      int    `json:"PRs"`
+	Selected bool   `json:"selected"`
 }
 
 type GitEventData struct {
