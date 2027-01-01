@@ -295,15 +295,15 @@ func (app *app) makeSignedEmitter(signer jose.Signer, emitter func(args ...any) 
 		}
 		marshalledString, err := json.Marshal(eventWithNonce)
 		if err != nil {
-			log.Println("Unable to marshall an event")
-			return ""
+			log.Println("Unable to marshall an event: %s", err.Error())
+			return "", eventWithNonce
 		}
 
 		signedPayload, signErr := signer.Sign(marshalledString)
 
 		if signErr != nil {
-			log.Println("Unable to sign an event")
-			return ""
+			log.Println("Unable to sign an event: %s", err.Error())
+			return "", eventWithNonce
 		}
 
 		maybeCompactSerialized, _ := signedPayload.CompactSerialize()
