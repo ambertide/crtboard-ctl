@@ -51,7 +51,7 @@ type AvailableGitRepo struct {
 }
 
 type GitEventData struct {
-	RepoName   *string `json:"repoName"`
+	Name       *string `json:"name"`
 	Branch     *string `json:"branch"`
 	NewPrCount *int    `json:"newPrCount"`
 }
@@ -67,7 +67,7 @@ func (r *AvailableGitRepo) EmitGitSwitchEvent() GitEvent {
 	event.Type = "git/switch"
 	eventData := GitEventData{}
 	eventData.Branch = &r.Branch
-	eventData.RepoName = &r.Name
+	eventData.Name = &r.Name
 	return event
 }
 
@@ -75,7 +75,7 @@ func (r *AvailableGitRepo) EmitGitPRCountChangeEvent() GitEvent {
 	event := GitEvent{}
 	event.Type = "git/pr_count_change"
 	eventData := GitEventData{}
-	eventData.RepoName = &r.Branch
+	eventData.Name = &r.Branch
 	eventData.NewPrCount = &r.PRs
 	return event
 }
